@@ -7,15 +7,23 @@
 ###      across-county spread of posterior medians (what Figures 2 and 4 display).
 ###   2. Within-county posterior correlation between product weights.
 ###   3. Convergence (Rhat / n_eff of u), prediction uncertainty (mu), tau2.
+###      NOTE: Rhat here is the older Rhat stored in stan_summary. The paper
+###      reports rstan::monitor Rhat only -- use section 6 for those numbers.
 ###   4. Per-chain weights for one fit, plus a chain x product grid plot of the
 ###      county-level within-chain median weights.
 ###   5. Full-population SM only: per-chain log posterior, and whether the
 ###      PEP-led and ACS-led chain modes give different predictions / MAPE.
+###   6. rstan::monitor Rhat (same function as the supplement, post_processing_PE.R)
+###      for predicted counts (y_pred) and weights (u) in the full-population fits:
+###      share of counties / weights below 1.05 and 1.1. Source of the Rhat
+###      percentages in Section 5.1 of the paper.
+###   7. Full-population SM only: per-chain posterior means of beta (intercept and
+###      density coefficients) by chain mode. Source of the Supplement S5 caveat.
 ###
 ### Usage (from the repo root):
 ###   Rscript code/weight_posterior_diagnostics.R "<folder with the .RData fits>" [section ...]
 ###   e.g. Rscript code/weight_posterior_diagnostics.R "C:/.../Pop Est Results (tmp)" 4
-### With no sections listed, all five run. Full-population fits are 4-5 GB each.
+### With no sections listed, all seven run. Full-population fits are 4-5 GB each.
 
 suppressMessages({
   library(rstan)
@@ -26,7 +34,7 @@ suppressMessages({
 args <- commandArgs(trailingOnly = TRUE)
 fit_dir <- if (length(args) >= 1) args[1] else
   'C:/Users/Admin-Dell/Dropbox/Academic/Research/Pop Est Results (tmp)'
-sections <- if (length(args) >= 2) as.integer(args[-1]) else 1:5
+sections <- if (length(args) >= 2) as.integer(args[-1]) else 1:7
 out_dir <- 'pic/ensemble_weights'
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
@@ -212,5 +220,44 @@ if (5 %in% sections) {
   if (!is.null(y)) {
     cat(sprintf('In-sample MAPE vs census: PEP-led %.2f%%, ACS-led %.2f%%\n',
                 100 * mean(abs(mu_pep - y) / y), 100 * mean(abs(mu_acs - y) / y)))
+  }
+}
+
+## 6. rstan::monitor Rhat for predicted counts and weights (full population)
+##    Same function as the supplement's convergence figures; medians reproduce
+##    the supplement (SM: y 1.03, u 1.61; DE: y 1.00, u 1.02).
+if (6 %in% sections) {
+  cat('\n=== 6. rstan::monitor Rhat (full population) ===\n')
+  for (nm in c('full_SM', 'full_DE')) {
+    res <- load_fit(nm)
+    fit <- res$sim_list$stan_fit
+    for (par in c('y_pred', 'u')) {
+      m <- rstan::monitor(rstan::extract(fit, pars = par, permuted = FALSE, inc_warmup = FALSE),
+                          warmup = 0, probs = 0.5, print = FALSE)
+      r <- m[, 'Rhat']; r <- r[is.finite(r)]
+      cat(sprintf('%s %-7s n=%5d | median %.3f | <1.05 %5.1f%% | <1.1 %5.1f%% | max %.2f\n',
+                  nm, par, length(r), median(r), 100 * mean(r < 1.05), 100 * mean(r < 1.1), max(r)))
+    }
+    rm(res, fit); gc(verbose = FALSE)
+  }
+}
+
+## 7. Per-chain beta means for the full-population SM fit, by chain mode
+##    beta[k, j]: k = 1 intercept, k = 2 density; j indexes products in res$models.
+if (7 %in% sections) {
+  res <- load_fit('full_SM')
+  fit <- res$sim_list$stan_fit
+  models <- toupper(res$models)
+  b <- rstan::extract(fit, pars = 'beta', permuted = FALSE)
+  u <- rstan::extract(fit, pars = 'u', permuted = FALSE)
+  pep_idx <- grep(sprintf('^u[[][0-9]+,%d[]]$', which(models == 'PEP')), dimnames(u)[[3]])
+  lead <- ifelse(sapply(seq_len(dim(u)[2]), function(ch) mean(u[, ch, pep_idx])) > 0.5, 'PEP-led', 'ACS-led')
+  cat('\n=== 7. Per-chain beta means, full-population SM ===\n')
+  cat(sprintf('%-22s %s\n', 'chain', paste(sprintf('%8d', seq_along(lead)), collapse = '')))
+  cat(sprintf('%-22s %s\n', 'mode', paste(sprintf('%8s', lead), collapse = '')))
+  for (p in dimnames(b)[[3]]) {
+    k <- as.integer(sub('beta[[]([0-9]+),.*', '\\1', p)); j <- as.integer(sub('.*,([0-9]+)[]]', '\\1', p))
+    lab <- sprintf('%s %s', models[j], c('intercept', 'density')[k])
+    cat(sprintf('%-22s %s\n', lab, paste(sprintf('%8.2f', colMeans(b[, , p])), collapse = '')))
   }
 }
