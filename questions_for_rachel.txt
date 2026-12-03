@@ -1,0 +1,25 @@
+Questions for Rachel (SWEEP revisions)
+=======================================
+
+1. Regularization speculation (her comment, p.14 of main diff):
+   Is the "SM chains splitting into two solutions (PEP-led/ACS-led) acting as
+   implicit regularization" idea actually distinct from the existing text's
+   claim that "the softmax model is forcing more smoothing over the data"?
+   My read: the existing sentence refers to the softmax sum-to-one constraint
+   itself (structural shrinkage), whereas her point is about pooling
+   predictions across the two bimodal chain solutions (something closer to
+   an implicit Bayesian model average). Does she want this framed as a
+   distinct, additional source of regularization, worth a speculative sentence
+   in the text, or is she fine leaving it as is / cutting it?
+
+2. PEP/ACS weight identifiability (full-population SM bimodality):
+   Since PEP and ACS are highly correlated for the total population, exchanging
+   weight between them barely moves the prediction -- their joint contribution
+   is well constrained but the split between them is only weakly identified.
+   This is presumably the root cause of the SM chains splitting into PEP-led
+   vs. ACS-led solutions. Tangential question for discussion (not going in the
+   text): doesn't this suggest a simpler spatially-weighted model of PEP alone
+   might do just as well for the full population? Worth discussing, even if
+   it's out of scope for this paper.
+
+3. Where do you think that significance statement should go in the paper? Or were you just referring to the updates you made to make sure they make it into the manuscript?
